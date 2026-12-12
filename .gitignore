@@ -10,22 +10,31 @@ env/
 ENV/
 
 # Local app data
-parts.db
-parts.db-*
+*.db
+*.db-*
+*.db.*
 *.sqlite
+*.sqlite-*
 *.sqlite3
+*.sqlite3-*
+*.sql
 
 # Personal imports / exports
 *.csv
+*.xls
+*.xlsx
+*.xlsm
+*.tsv
+/docs/screenshots/
+/.tmp/
 
 # Secrets and local config
 .env
 .env.*
 !.env.example
-.streamlit/secrets.toml
-
-# Streamlit runtime files
-.streamlit/credentials.toml
+.streamlit/
+*.pem
+*.key
 
 # Test / build / packaging output
 .pytest_cache/
