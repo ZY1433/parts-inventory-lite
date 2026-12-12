@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>元件库 · 电子元件库存管理</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳至库存清单</a>
+  <aside>
+    <div class="brand"><span class="logo" data-icon="chip"></span>元件库</div>
+    <button id="toggle" aria-expanded="false" aria-controls="views" data-icon="filter">筛选</button>
+    <nav id="views" aria-label="库存筛选">
+      <h2>库存视图</h2>
+      <div id="stock"></div>
+      <h2>元件类别</h2>
+      <div id="categories"></div>
+    </nav>
+    <div class="local" data-icon="store">本机存储<span id="status"></span></div>
+  </aside>
+
+  <main id="main">
+    <header>
+      <div>
+        <h1 id="heading">全部元件</h1>
+        <p class="summary" aria-live="polite" id="summary">正在读取库存…</p>
+      </div>
+      <div class="actions">
+        <button id="assistant" data-icon="spark">AI 助手</button>
+        <button id="transfer" data-icon="transfer">导入导出</button>
+        <button id="add" data-icon="plus" class="primary">新增元件</button>
+      </div>
+    </header>
+    <p id="load-error" role="alert" hidden></p>
+    <section class="sheet" aria-label="库存清单">
+      <div class="toolbar">
+        <label data-icon="search" class="search">
+          <input id="search" type="search" placeholder="搜索名称、参数、封装或位置" aria-label="关键词" autocomplete="off">
+        </label>
+        <label data-icon="chip"><input id="package" list="packages" placeholder="全部封装" aria-label="封装筛选" autocomplete="off"></label>
+        <datalist id="packages"></datalist>
+        <label data-icon="pin"><input id="location" list="locations" placeholder="全部位置" aria-label="位置筛选" autocomplete="off"></label>
+        <datalist id="locations"></datalist>
+        <label data-icon="sort" class="sort">
+          <select id="sort" aria-label="排列顺序">
+            <option value="newest">最新添加</option><option value="recent">最近更新</option><option value="name">名称排序</option>
+            <option value="asc">数量升序</option><option value="desc">数量降序</option>
+          </select>
+        </label>
+      </div>
+      <div id="filters" hidden><span></span><button class="text" id="reset">清除筛选</button></div>
+      <table id="table">
+        <thead><tr><th>元件名称 / 参数</th><th>类别</th><th>封装</th><th>存放位置</th><th>库存数量</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div id="blank" hidden>
+        <span data-icon="parts"></span>
+        <h2></h2>
+        <p></p>
+        <button id="start" class="text"></button>
+      </div>
+      <footer hidden>
+        <span id="range"></span>
+        <div class="pager">
+          <button id="prev" class="icon" data-icon="prev" aria-label="上一页"></button>
+          <span id="page"></span>
+          <button id="next" class="icon" data-icon="next" aria-label="下一页"></button>
+        </div>
+      </footer>
+    </section>
+    <p class="hint" id="hint"></p>
+  </main>
+
+  <dialog id="editor" aria-labelledby="edit-title">
+    <div class="title"><h2 id="edit-title">新增元件</h2></div>
+    <form id="part-form" autocomplete="off">
+      <div class="fields">
+        <label>元件名称 *<input name="name" required pattern=".*\S.*" title="请填写元件名称" autofocus placeholder="贴片电阻"></label>
+        <label>类别<select name="category"></select></label>
+        <label>参数<input name="spec" placeholder="10 kΩ ±1%"></label>
+        <label>封装<input name="package" list="packages" placeholder="0603"></label>
+        <label>库存数量 *<input name="quantity" type="number" min="0" max="2147483647" value="0" required></label>
+        <label>存放位置<input name="location" list="locations" placeholder="A 盒第 3 格"></label>
+        <label>购买来源<select name="source"></select></label>
+        <label>购买日期<input name="purchase_date" type="date" placeholder="YYYY-MM-DD"></label>
+        <label class="wide">商品链接<input name="link" placeholder="可选"></label>
+        <label class="wide">备注<textarea name="notes" rows="2"></textarea></label>
+      </div>
+      <p id="timestamps" class="hint"></p>
+      <div class="end">
+        <button type="button" class="text danger" id="remove">删除元件</button>
+        <button type="button" data-close>取消</button><button class="primary" id="save">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm" aria-labelledby="confirm-title" class="small">
+    <div class="title"><h2 id="confirm-title">删除元件？</h2></div>
+    <p></p>
+    <div class="end"><button data-close autofocus>取消</button><button class="destructive" id="delete">确认删除</button></div>
+  </dialog>
+
+  <dialog id="adjust" aria-labelledby="adjust-title" class="small">
+    <div class="title"><h2 id="adjust-title">调整数量</h2></div>
+    <p></p>
+    <form id="adjust-form">
+      <label>调整件数<input id="delta" type="number" min="1" max="2147483647" value="1" required autofocus></label>
+      <div class="end"><button value="-1" data-icon="minus">减少</button><button value="1" data-icon="plus" class="primary">增加</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="files" aria-labelledby="files-title">
+    <div class="title"><h2 id="files-title">导入导出</h2></div>
+    <h3>导出完整库存</h3>
+    <p>CSV 包含全部记录的链接、位置和备注，请妥善保存。</p>
+    <button id="export">导出 CSV</button>
+    <hr>
+    <form id="import-form">
+      <label>从 CSV 追加库存<input type="file" accept=".csv" id="csv" required></label>
+      <p>请选择 UTF-8 编码的 CSV，至少包含「类别」「名称」「数量」三列。每次导入都会追加新记录，不会自动去重。</p>
+      <div class="end"><button type="button" data-close>取消</button><button class="primary">确认导入</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="ai" aria-labelledby="ai-title">
+    <div class="title"><h2 id="ai-title" data-icon="spark">AI 助手</h2><button id="clear" class="text">清空对话</button></div>
+    <p id="setup" hidden>如需对话，请设置环境变量 <code>DEEPSEEK_API_KEY</code> 后重启应用。仍可在本机预览 BOM。</p>
+    <div id="conversation" role="log"></div>
+    <section id="proposal" hidden>
+      <div id="suggestions"></div>
+      <div class="end"><button id="discard">放弃</button><button id="accept" class="primary">确认入库</button></div>
+    </section>
+    <form id="chat" autocomplete="off">
+      <label>本地预览 BOM（.xlsx，可选）<input type="file" id="bom" accept=".xlsx"></label>
+      <div id="preview" hidden>
+        <div class="between"><span></span><button type="button" class="text" id="detach">移除 BOM</button></div>
+        <div class="scroll"></div>
+      </div>
+      <label>问题或订单文本<textarea id="question" rows="4" required placeholder="粘贴已去除个人信息的订单，或询问 BOM 中还缺哪些元件"></textarea></label>
+      <label class="check"><input type="checkbox" id="share">本次允许查询库存（仅类别、名称、参数、封装和数量）</label>
+      <p>输入、最近 12 条对话和所附 BOM 三列将发送给 DeepSeek。切换查询权限时不附带对话历史。请先移除个人信息。</p>
+      <div class="end"><button type="button" data-close>关闭</button><button class="primary" id="send">发送给 DeepSeek</button></div>
+    </form>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+</body>
+</html>
