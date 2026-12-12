@@ -27,6 +27,11 @@ FIELDS = {
     "notes": "备注",
 }
 CSV_COLUMNS = {"id": "编号", **FIELDS, "created_at": "创建时间", "updated_at": "更新时间"}
+SELECT_PARTS = f"SELECT {', '.join(CSV_COLUMNS)} FROM parts"
+
+
+class StalePart(Exception):
+    """其他页面已更改或删除此记录。"""
 
 
 def _integer(value: object) -> int:
@@ -89,9 +94,7 @@ class Inventory:
 
     def all(self) -> list[dict]:
         with self._connect() as db:
-            rows = db.execute(
-                f"SELECT {', '.join(CSV_COLUMNS)} FROM parts ORDER BY updated_at DESC, id DESC"
-            )
+            rows = db.execute(SELECT_PARTS + " ORDER BY updated_at DESC, id DESC")
             return [dict(row) for row in rows]
 
     def add(self, items: list[dict]) -> int:
@@ -106,21 +109,28 @@ class Inventory:
             )
         return len(items)
 
-    def _change(self, part_id: int, sql: str, **params) -> None:
+    def _change(self, part_id: int, sql: str, *, original=None, **params) -> None:
         if type(part_id) is not int or not 0 < part_id < 2**63:
             raise ValueError("元件编号不正确。")
         with self._connect() as db:
+            if original is not None:
+                # 旧数据库的更新时间精度只有秒，比较整行并锁定到写入完成。
+                db.execute("BEGIN IMMEDIATE")
+                current = db.execute(SELECT_PARTS + " WHERE id = ?", (part_id,)).fetchone()
+                if current is None or dict(current) != original:
+                    raise StalePart
             result = db.execute(sql, {**params, "id": part_id, "now": _now()})
             if not result.rowcount:
                 if db.execute("SELECT 1 FROM parts WHERE id = ?", (part_id,)).fetchone():
                     raise ValueError(f"库存数量不能超过 {MAX_QUANTITY}。")
                 raise LookupError("找不到该元件，请刷新库存。")
 
-    def update(self, part_id: int, item: dict) -> None:
+    def update(self, part_id: int, item: dict, *, original: dict) -> None:
         fields = ", ".join(f"{key} = :{key}" for key in FIELDS)
         self._change(
             part_id,
             f"UPDATE parts SET {fields}, updated_at = :now WHERE id = :id",
+            original=original,
             **normalize_part(item),
         )
 
@@ -136,8 +146,8 @@ class Inventory:
             maximum=MAX_QUANTITY,
         )
 
-    def delete(self, part_id: int) -> None:
-        self._change(part_id, "DELETE FROM parts WHERE id = :id")
+    def delete(self, part_id: int, *, original: dict) -> None:
+        self._change(part_id, "DELETE FROM parts WHERE id = :id", original=original)
 
 
 # 让表格软件按文本读取潜在公式。原本以单引号开头的值也转义，便于往返。

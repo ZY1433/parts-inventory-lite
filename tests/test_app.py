@@ -72,15 +72,30 @@ class LocalServerTests(unittest.TestCase):
         self.assertEqual(self.request("/api/add", {"items": [part]}), {"count": 1})
         [item] = self.request("/api/state")["items"]
         key = {"id": item["id"]}
-        self.request("/api/update", {**key, "item": {**part, "package": "0603"}})
+        self.request("/api/update", {**key, "original": item, "item": {**part, "package": "0603"}})
         self.request("/api/adjust", {**key, "delta": -3})
+        [item] = self.request("/api/state")["items"]
+        key["original"] = item
         self.request("/api/delete", key, 400)
         self.request("/api/delete", {**key, "confirmed": 1}, 400)
-        [item] = self.request("/api/state")["items"]
         self.assertEqual((item["quantity"], item["package"]), (7, "0603"))
         self.request("/api/delete", {**key, "confirmed": True})
         self.assertEqual(self.request("/api/state")["items"], [])
         self.request("/api/adjust", {**key, "delta": 2}, 404)
+
+    @patch("inventory._now", return_value="2026-01-01 12:00:00")
+    def test_stale_edit_and_delete_preserve_new_quantity(self, _):
+        self.request("/api/add", {"items": [{"name": "电阻", "quantity": 6}]})
+        [original] = self.request("/api/state")["items"]
+        key = {"id": original["id"]}
+        self.request("/api/adjust", {**key, "delta": -1})
+        self.request("/api/update", {**key, "item": original}, 400)
+        self.request("/api/delete", {**key, "confirmed": True}, 400)
+        key["original"] = original
+        self.request("/api/update", {**key, "item": {**original, "notes": "旧表单"}}, 409)
+        self.request("/api/delete", {**key, "confirmed": True}, 409)
+        [latest] = self.request("/api/state")["items"]
+        self.assertEqual(latest, {**original, "quantity": 5})
 
     def test_csv_and_upload_errors(self):
         csv = "类别,名称,数量\n电容,贴片电容,5\n".encode()

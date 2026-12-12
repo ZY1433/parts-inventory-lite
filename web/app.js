@@ -93,6 +93,7 @@ async function api(path, body) {
   const response = await fetch("/api/" + path, options);
   if (path === "export" && response.ok) return response.blob();
   const data = await response.json();
+  if (response.status === 409) await refresh();
   if (!response.ok) throw new Error(data.error || "操作失败，请重试。");
   return data;
 }
@@ -318,7 +319,7 @@ partForm.onsubmit = event => {
   const item = Object.fromEntries(new FormData(partForm));
   item.quantity = partForm.elements.quantity.valueAsNumber;
   run(async () => {
-    if (editing) await api("update", {id: editing.id, item});
+    if (editing) await api("update", {id: editing.id, item, original: editing});
     else await api("add", {items: [item]});
     $("#editor").close();
     await refresh();
@@ -331,7 +332,7 @@ $("#remove").onclick = () => {
   $("#confirm").showModal();
 };
 $("#delete").onclick = () => run(async () => {
-  await api("delete", {id: editing.id, confirmed: true});
+  await api("delete", {id: editing.id, original: editing, confirmed: true});
   $("#confirm").close();
   $("#editor").close();
   await refresh();

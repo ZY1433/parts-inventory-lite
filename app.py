@@ -103,6 +103,8 @@ class Handler(BaseHTTPRequestHandler):
             result = self.dispatch(data)
         except (json.JSONDecodeError, UnicodeError, RecursionError):
             self.respond({"error": "无法解析请求内容。"}, 400)
+        except inventory.StalePart:
+            self.respond({"error": "此元件已被修改或删除，本次操作未执行。请关闭窗口，重新核对库存。"}, 409)
         except ValueError as exc:
             self.respond({"error": str(exc)}, 400)
         except LookupError:
@@ -124,16 +126,19 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict):
             raise ValueError("请求数据格式有误。")
         part_id = payload.get("id")
+        original = payload.get("original")
+        if self.path in ("/api/update", "/api/delete") and not isinstance(original, dict):
+            raise ValueError("缺少原始记录，请刷新页面。")
         if self.path == "/api/add":
             return {"count": db.add(payload.get("items"))}
         if self.path == "/api/update":
-            db.update(part_id, payload.get("item"))
+            db.update(part_id, payload.get("item"), original=original)
         elif self.path == "/api/adjust":
             db.adjust(part_id, payload.get("delta"))
         elif self.path == "/api/delete":
             if payload.get("confirmed") is not True:
                 raise ValueError("请先确认删除。")
-            db.delete(part_id)
+            db.delete(part_id, original=original)
         elif self.path == "/api/chat":
             return assistant.chat(payload, db)
         else:
