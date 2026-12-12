@@ -102,7 +102,7 @@ class LocalServerTests(unittest.TestCase):
         self.assertEqual(self.request("/api/csv", csv), {"count": 1})
         self.assertIn("电容,贴片电容", self.request("/api/export"))
         self.request("/api/csv", b"invalid", 400)
-        self.request("/api/csv", {}, 415)
+        self.request("/api/csv", {"unexpected": "x" * 262144}, 415)
         self.request("/api/bom", b"invalid", 400)
         self.request("/api/bom", b"", 413)
         self.request("/api/add", [], 400)

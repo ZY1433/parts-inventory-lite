@@ -87,19 +87,23 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             return self.respond({"error": "仅允许本机页面访问。"}, 403)
-        mime = "application/octet-stream" if self.path in UPLOADS else "application/json"
-        if self.headers.get_content_type() != mime:
-            return self.respond({"error": "请求格式不正确。"}, 415)
         try:
             size = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             size = 0
         if not 0 < size <= MAX_BODY:
             return self.respond({"error": "内容不能为空或超过 8 MiB。"}, 413)
+        # 先读完大小受限的请求，避免 Windows 在仍有正文到达时重置连接。
         try:
             data = self.rfile.read(size)
-            if len(data) != size:
-                raise ValueError("未完整收到数据，请重试。")
+        except (TimeoutError, ConnectionError):
+            return
+        if len(data) != size:
+            return self.respond({"error": "未完整收到数据，请重试。"}, 400)
+        mime = "application/octet-stream" if self.path in UPLOADS else "application/json"
+        if self.headers.get_content_type() != mime:
+            return self.respond({"error": "请求格式不正确。"}, 415)
+        try:
             result = self.dispatch(data)
         except (json.JSONDecodeError, UnicodeError, RecursionError):
             self.respond({"error": "无法解析请求内容。"}, 400)
